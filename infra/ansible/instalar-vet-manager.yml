@@ -59,7 +59,8 @@
           PermitRootLogin no
           PasswordAuthentication no
           KbdInteractiveAuthentication no
-        mode: "0644"
+        # S2612: sin permiso para "others" (sshd lo lee como root).
+        mode: "0640"
       notify: Recargar SSH
 
     # --- Instalación (§5.2) ---
@@ -110,7 +111,8 @@
       ansible.builtin.template:
         src: plantillas/Caddyfile.j2
         dest: "{{ destino }}/Caddyfile"
-        mode: "0644"
+        # S2612: sin permiso para "others" (el contenedor Caddy corre como root y lo lee igual).
+        mode: "0640"
       notify: Aplicar cambios
 
     - name: Configuración (.env) desde la plantilla, sin mostrar secretos
