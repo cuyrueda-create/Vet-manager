@@ -50,6 +50,18 @@
         policy: deny
         direction: incoming
 
+    # --- Endurecimiento SSH (§7.2): cloud-init lo hace en el primer arranque de la VM;
+    # aquí se asegura aunque el servidor no haya pasado por cloud-init. Idempotente. ---
+    - name: "Endurecer SSH (solo llaves, sin root ni contraseñas)"
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/10-endurecer.conf
+        content: |
+          PermitRootLogin no
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+        mode: "0644"
+      notify: Recargar SSH
+
     # --- Instalación (§5.2) ---
     - name: Carpeta de la instalación
       ansible.builtin.file:
@@ -151,6 +163,11 @@
       ansible.builtin.meta: flush_handlers
 
   handlers:
+    - name: Recargar SSH
+      ansible.builtin.service:
+        name: ssh
+        state: reloaded
+
     - name: Aplicar cambios
       ansible.builtin.command: docker compose -f compose.yaml up -d --wait --force-recreate
       args:
