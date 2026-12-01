@@ -108,6 +108,16 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    healthcheck:
+      # El frontend tarda en estar listo: corepack descarga pnpm la primera vez que
+      # arranca el contenedor. Sin este healthcheck, `up -d --wait` daba por listo un
+      # contenedor "running" que aún no aceptaba conexiones y la prueba de humo fallaba
+      # en GET / aunque /health respondiera (detectado en la §5.10, 2026-12-01).
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5173/ >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 40s
     networks:
       - vet_network
 
