@@ -1,0 +1,173 @@
+# Plan de instalación ejecutable de Vet Manager (secciones 5 y 7 del plan de implantación).
+# Idempotente: la primera ejecución instala; la segunda no cambia nada (changed=0).
+#
+# Uso (en el nodo de control; -i explícito para no depender de ansible.cfg):
+#   ansible-playbook -i inventario.ini instalar-vet-manager.yml --ask-vault-pass
+#   ansible-playbook -i inventario.ini instalar-vet-manager.yml --ask-vault-pass --check --diff
+#   ansible-playbook -i inventario.ini instalar-vet-manager.yml --ask-vault-pass --limit servidor
+#
+# Requisitos del nodo de control (la contraseña del vault NO vive en el repositorio):
+#   pip install ansible-core && ansible-galaxy collection install community.general
+#   cp group_vars/vetmanager/vault.yml.example group_vars/vetmanager/vault.yml   # y completar
+#   ansible-vault encrypt group_vars/vetmanager/vault.yml
+#
+# Si las imágenes de la versión ya están cargadas en el servidor (docker load de la
+# transferencia por SFTP de la §5.2), el playbook no las construye: solo las verifica.
+- name: Instalar Vet Manager en un Ubuntu limpio
+  hosts: vetmanager
+  become: true
+
+  tasks:
+    # --- Plataforma (§1 y §5.2) ---
+    - name: Paquetes del sistema
+      ansible.builtin.apt:
+        name: [docker.io, docker-buildx, docker-compose-v2, git, ufw, curl, ca-certificates]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Docker activo y al arranque
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    # --- Seguridad (§7.1 y §7.2) ---
+    - name: Grupo de despliegue
+      ansible.builtin.group:
+        name: despliegue
+
+    - name: Firewall, reglas antes de activarlo
+      community.general.ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop: ["22", "80", "443"]
+
+    - name: Firewall activo, negando lo demás
+      community.general.ufw:
+        state: enabled
+        policy: deny
+        direction: incoming
+
+    # --- Instalación (§5.2) ---
+    - name: Carpeta de la instalación
+      ansible.builtin.file:
+        path: "{{ destino }}"
+        state: directory
+        owner: root
+        group: despliegue
+        mode: "2770"
+
+    - name: Código fuente de la versión
+      ansible.builtin.git:
+        repo: "{{ fuente_repo }}"
+        version: "{{ fuente_version }}"
+        dest: "{{ destino }}/fuente"
+        depth: 1
+
+    - name: Carpetas de los artefactos de despliegue
+      ansible.builtin.file:
+        path: "{{ destino }}/{{ item }}"
+        state: directory
+        owner: root
+        group: despliegue
+        mode: "0770"
+      loop:
+        - backend/database
+        - database
+
+    - name: Archivos de despliegue desde el código
+      ansible.builtin.copy:
+        src: "{{ destino }}/fuente/{{ fuente_subdir }}/{{ item.origen }}"
+        dest: "{{ destino }}/{{ item.destino }}"
+        remote_src: true
+        mode: "{{ item.modo }}"
+      loop:
+        - { origen: deploy/compose.prod.yaml, destino: compose.yaml, modo: "0644" }
+        - { origen: deploy/env.prod.example, destino: env.prod.example, modo: "0644" }
+        - { origen: scripts/smoke-test.sh, destino: smoke-test.sh, modo: "0755" }
+        - { origen: scripts/respaldar.sh, destino: respaldar.sh, modo: "0755" }
+        - { origen: backend/database/schema.sql, destino: backend/database/schema.sql, modo: "0644" }
+        - { origen: database/2-roles.sh, destino: database/2-roles.sh, modo: "0755" }
+      notify: Aplicar cambios
+
+    # Plantilla y no "copiar y luego editar": copiar el original y después modificarlo cambia
+    # el archivo en CADA ejecución (la copia lo restaura, la edición lo vuelve a cambiar).
+    - name: Configuración del proxy desde la plantilla
+      ansible.builtin.template:
+        src: plantillas/Caddyfile.j2
+        dest: "{{ destino }}/Caddyfile"
+        mode: "0644"
+      notify: Aplicar cambios
+
+    - name: Configuración (.env) desde la plantilla, sin mostrar secretos
+      ansible.builtin.template:
+        src: plantillas/env.j2
+        dest: "{{ destino }}/.env"
+        owner: root
+        group: despliegue
+        mode: "0640"
+      no_log: true
+      notify: Aplicar cambios
+
+    # --- Imágenes (§5.1: el servidor ejecuta, no compila; solo se construyen si faltan) ---
+    - name: ¿Existe ya la imagen del backend?
+      ansible.builtin.command: docker image inspect vet-manager-backend:{{ app_version }}
+      register: img_backend
+      changed_when: false
+      failed_when: false
+      check_mode: false          # solo consulta: también corre con --check
+
+    - name: Construir la imagen del backend
+      ansible.builtin.command: >
+        docker build -t vet-manager-backend:{{ app_version }}
+        --build-arg APP_VERSION={{ app_version }}
+        {{ destino }}/fuente/{{ fuente_subdir }}/backend
+      when: img_backend.rc != 0
+
+    - name: ¿Existe ya la imagen del frontend?
+      ansible.builtin.command: docker image inspect vet-manager-frontend:{{ app_version }}
+      register: img_frontend
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Construir la imagen del frontend
+      ansible.builtin.command: >
+        docker build -t vet-manager-frontend:{{ app_version }}
+        --build-arg APP_VERSION={{ app_version }}
+        {{ destino }}/fuente/{{ fuente_subdir }}/frontend
+      when: img_frontend.rc != 0
+
+    - name: Servicios arriba y sanos
+      ansible.builtin.command: docker compose -f compose.yaml up -d --wait
+      args:
+        chdir: "{{ destino }}"
+      register: arranque
+      changed_when: "'Started' in arranque.stderr or 'Recreated' in arranque.stderr"
+
+    - name: Aplicar cambios pendientes antes de verificar
+      ansible.builtin.meta: flush_handlers
+
+  handlers:
+    - name: Aplicar cambios
+      ansible.builtin.command: docker compose -f compose.yaml up -d --wait --force-recreate
+      args:
+        chdir: "{{ destino }}"
+
+  post_tasks:
+    # --- Verificación (§5.7 y §6.4): no cambia nada, solo comprueba ---
+    - name: Prueba de humo a través del proxy
+      ansible.builtin.command: bash smoke-test.sh https://{{ dominio }}
+      args:
+        chdir: "{{ destino }}"
+      environment:
+        SMOKE_INSECURE: "{{ '1' if tls_interno else '' }}"
+        SMOKE_CURL_OPTS: "--resolve {{ dominio }}:443:127.0.0.1"
+      register: humo
+      changed_when: false
+
+    - name: Resultado de la prueba de humo
+      ansible.builtin.debug:
+        msg: "{{ humo.stdout_lines[-1] }}"

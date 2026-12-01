@@ -707,6 +707,81 @@ URLs públicas: **backend `https://vet-manager-api.onrender.com`** · **frontend
 
 **Recomendación al cliente:** iniciar con **Alternativa 1 (Render + Aiven Free)**: costo mensual cero, sin tarjeta para Render y con la base MySQL gestionada; documenta además el arranque en frío como limitación. Cuando la clínica necesite disponibilidad 24/7 sin suspensión, migrar a Alternativa 2 (VPS) manteniendo el mismo `compose.prod.yaml`, o subir el plan de Render (US$7/mes) — la migración está probada con el ciclo de actualización/rollback de la §5.2.
 
+### 5.10 Instalación automatizada — Semana 10 (opcional; CE-1, CE-5)
+
+**Fecha:** 2026-12-01 · **Estado:** código en [`infra/`](../infra/) creado y validado de forma estática (esquema de cloud-init y sintaxis YAML en verde); ejecución sobre un servidor limpio pendiente del laboratorio.
+
+Convierte las secciones 5 (instalación) y 7 (seguridad) de este plan en código, según el entregable S10.
+
+#### Qué hace cada herramienta
+
+| Herramienta | Archivo | Qué automatiza |
+|---|---|---|
+| cloud-init | [`infra/cloud-init/user-data.yaml`](../infra/cloud-init/user-data.yaml) | Primer arranque: usuario `ubuntu` solo con llave, SSH endurecido (`PermitRootLogin no`, `PasswordAuthentication no`), `python3`, parches automáticos (`unattended-upgrades`) y recarga de SSH |
+| Ansible | [`infra/ansible/instalar-vet-manager.yml`](../infra/ansible/instalar-vet-manager.yml) | §5.2 (paquetes, Docker, carpeta `/opt/vet-manager` 2770, código, plantillas `.env`/`Caddyfile`, imágenes, `compose up --wait`) + §7.1/§7.2 (grupo `despliegue`, UFW 22/80/443 con política por defecto `deny`) + §6.4 (prueba de humo al final) |
+| OpenTofu (opcional) | [`infra/opentofu/main.tf`](../infra/opentofu/main.tf) | Los 4 servicios de `deploy/compose.prod.yaml` descritos como código (red, volumen, MySQL con initdb, backend con healthcheck, frontend, Caddy) sobre el Docker local |
+
+#### Prerrequisitos del nodo de control
+
+| Requisito | Versión / nota |
+|---|---|
+| Ansible | `ansible-core` (`ansible-playbook --syntax-check` en verde) |
+| Colecciones | `community.general` (módulo `ufw`) |
+| Llave SSH del servidor | En el equipo de quien instala, nunca en el repositorio (`infra/.gitignore` la excluye) |
+| Contraseña del vault | La entrega el responsable **por otro canal**; `vault.yml` va cifrado y fuera de Git |
+
+#### Variables
+
+| Variable | Dónde | Descripción | Ejemplo |
+|---|---|---|---|
+| `app_version` | `group_vars/vetmanager/vars.yml` | Versión de las imágenes a ejecutar | `1.1.0` |
+| `dominio` / `tls_interno` | ídem | Dominio y si usa la CA interna de Caddy (lab) o Let's Encrypt | `vet-manager.test` / `true` |
+| `fuente_repo` / `fuente_version` | ídem | De dónde sale el código (rama o etiqueta) | `…/Vet-manager.git` / `main` |
+| `vault_mysql_password`, `vault_secret_key`, `vault_admin_create_key`, `vault_email_password`… | `group_vars/vetmanager/vault.yml` (**cifrado con Ansible Vault**) | Secretos de MySQL (§7.3), firma JWT, clave maestra y correo | — |
+
+#### Ejecución
+
+```bash
+cd infra/ansible
+cp group_vars/vetmanager/vault.yml.example group_vars/vetmanager/vault.yml   # completar valores
+ansible-vault encrypt group_vars/vetmanager/vault.yml                        # contraseña fuera del repo
+ansible-playbook -i inventario.ini instalar-vet-manager.yml --ask-vault-pass --check --diff  # qué cambiaría
+ansible-playbook -i inventario.ini instalar-vet-manager.yml --ask-vault-pass  # 1.ª ejecución: instala
+ansible-playbook -i inventario.ini instalar-vet-manager.yml --ask-vault-pass  # 2.ª: debe terminar con changed=0
+```
+
+#### Evidencia
+
+Validación estática ejecutada el **2026-12-01** (WSL Ubuntu, sin tocar ningún servidor):
+
+```text
+$ cloud-init schema --config-file infra/cloud-init/user-data.yaml
+Valid schema infra/cloud-init/user-data.yaml
+
+$ python3 -c "import yaml; …"   # sintaxis de los 5 archivos YAML
+OK   infra/ansible/instalar-vet-manager.yml        (17 tareas, 1 handler, 2 post_tasks)
+OK   infra/ansible/group_vars/vetmanager/vars.yml
+OK   infra/ansible/group_vars/vetmanager/vault.yml.example
+OK   infra/cloud-init/user-data.yaml
+OK   deploy/compose.prod.yaml
+Secretos reales en infra/: ninguno
+
+$ ansible-playbook --syntax-check instalar-vet-manager.yml   # ansible-core + community.general
+playbook: instalar-vet-manager.yml
+SINTAXIS-OK
+```
+
+**Pendiente (único paso de la semana 10 que falta):** la ejecución real sobre un servidor limpio (VM Multipass/Ubuntu servida con el `user-data` de arriba) y la captura del `PLAY RECAP` de la **segunda ejecución con `changed=0`**. Este bloque se completa con esa salida; la prueba de humo del playbook (`post_tasks`) ya está cableada contra `https://{{ dominio }}`.
+
+#### Qué sigue siendo manual
+
+| Paso | Por qué no está automatizado | Sección del plan |
+|---|---|---|
+| Crear las cuentas de nube (Render, Aiven, Brevo) y contratar/apuntar el DNS | Decisiones y credenciales del cliente; el proveedor las da por panel | §4.3, §5.3 |
+| Restaurar datos de un respaldo | Decisión humana: qué instantánea, comparar huellas, decidir cuándo reabrir | §3.3 |
+| UAT, simulacro cruzado y firma del acta | Requieren al cliente y a otro equipo | §10 |
+| Rotación de secretos | Cadencia (§9.1) y acceso al gestor de contraseñas | §7.4 |
+
 ## 6. Configuración y verificación — Semana 5 (CE-1, CE-3)
 
 **Versión del software cubierta:** 1.1.0 · **Fecha:** 2026-11-19 · **Estado:** base aplicada y verificada (51 pruebas en verde, rotación de logs en producción); migración a base gestionada pendiente de las cuentas de nube.
@@ -765,7 +840,7 @@ Verificaciones incluidas (`scripts/smoke-test.sh`):
 | 5 | `GET /` (frontend) | HTTP 200 |
 | 6 | HTML de la SPA | Contiene `Vet Manager` |
 
-Salida contra el servidor (2026-11-18, instalación → actualización → rollback, 6/6 en cada paso): ver **§5.2 Evidencia**. Salida contra la nube: **pendiente de crear las cuentas Render/Aiven**.
+Salida contra el servidor (2026-11-18, instalación → actualización → rollback, 6/6 en cada paso): ver **§5.2 Evidencia**. Salida contra la nube: **6/6 el 2026-11-24** en `https://vet-manager-api.onrender.com` (ver **§5.3 Evidencia**).
 
 #### Casos funcionales
 
@@ -1229,9 +1304,10 @@ Dónde se enlazan: sección **"Ayudas en línea"** del [README](../README.md) (h
 | 2. Migración | 🟡 | Plan completo; evidencia de migración a nube pendiente (§2.8) |
 | 3. Respaldo | ✅ | Respaldo + restauración + simulacro de desastre reales (§3.5) |
 | 4. Hosting y dominio | ✅ | Reverse proxy probado con evidencia (§4.5) |
-| 5. Instalación | ✅ (local) / 🟡 (nube) | Instalación→actualización→rollback probados; nube pendiente de cuentas |
-| 6. Configuración | 🟡 | Inventario, health, rotación de logs y F-01/F-02 completos; migración a nube pendiente (§2.8) |
-| 7. Seguridad | 🟡 | Secretos fuera del repo + permisos 600; SSH/UFW/roles BD pendientes de servidor real |
+| 5. Instalación | ✅ | Instalación→actualización→rollback probados en local (§5.2) y nube completada 2026-11-24 (§5.3) |
+| 5.10 Instalación automatizada (opcional, semana 10) | 🟡 | `infra/` creado y validado estáticamente (cloud-init schema + YAML en verde); falta la ejecución con `changed=0` sobre servidor limpio (§5.10) |
+| 6. Configuración | 🟡 | Inventario, health, rotación de logs y humo local+nube completos; migración con huellas a la base gestionada pendiente (§2.8) |
+| 7. Seguridad | 🟡 | Secretos fuera del repo + roles `vet_owner`/`vet_app` probados con 6 pruebas de privilegios (§7.3); SSH/UFW pendientes de servidor real |
 | 8. Pipeline y monitoreo | 🟡 | CI en verde + Quality Gate OK + tags pusheados; Uptime Kuma en compose; entrega continua y canal de alertas pendientes |
 | 9. Mantenimiento, soporte y capacitación | 🟡 | Auditoría manual (pip-audit/pnpm/trivy) + runbooks + guía/FAQ; Dependabot retirado; cronograma de capacitación pendiente |
 
@@ -1253,6 +1329,7 @@ Registro de cambios del plan:
 | **1.11** | **2026-11-26** | **Render Free bloquea SMTP (25/465/587): el código de verificación se envía por la API HTTPS de Brevo (`BREVO_API_KEY`), con fallback SMTP en local. 93 tests en verde** |
 | **1.12** | **2026-11-27** | **Todos los correos (citas, facturas, reset, recordatorios) pasan por la API de Brevo mediante el adaptador `brevo_smtp`; registro con rol y aprobación admin; oculto "Portal Administrador" para no-admins; inventario admin muestra medicamentos con catálogo inicial. 99 tests en verde** |
 | **1.13** | **2026-11-27** | **Catálogo ampliado a 48 medicamentos; `seed_medicamentos` completa los que falten por nombre en cada arranque. Verificado en la nube: `GET /api/admin/medicamentos` devuelve 48. Quality Gate OK, 0 issues** |
+| **1.14** | **2026-12-01** | **Semana 10 (opcional): §5.10 Instalación automatizada + carpeta `infra/` (cloud-init validado con `cloud-init schema`, playbook Ansible de 17 tareas con prueba de humo y `--check`, group_vars + plantillas `.env`/`Caddyfile`, vault cifrado fuera de Git, OpenTofu con los 4 servicios). Corregido `deploy/compose.prod.yaml`: el servicio `caddy` no recibía `DOMINIO`, por lo que `{$DOMINIO}` del `deploy/Caddyfile` quedaba vacío. Resúmenes de las semanas 5–10 añadidos en `docs/`** |
 
 ### 10.2 Pruebas de aceptación
 

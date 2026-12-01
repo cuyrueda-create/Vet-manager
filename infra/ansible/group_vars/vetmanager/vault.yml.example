@@ -1,0 +1,18 @@
+# Plantilla de secretos para Ansible Vault — Vet Manager.
+#
+# 1. Copia este archivo a vault.yml y sustituye TODOS los valores:
+#      cp vault.yml.example vault.yml
+# 2. Cifra vault.yml (la contraseña del vault NO va al repositorio):
+#      ansible-vault encrypt vault.yml
+# 3. vault.yml está en infra/.gitignore: jamás se sube al repositorio.
+# 4. Ejecuta el playbook con:  ansible-playbook instalar-vet-manager.yml --ask-vault-pass
+#    Quien instala recibe la contraseña del vault por un canal distinto del repositorio.
+
+vault_mysql_root_password: "cambia-esta-clave-root"
+vault_mysql_password: "cambia-esta-clave-vet-app"
+vault_mysql_owner_password: "cambia-esta-clave-vet-owner"
+vault_secret_key: "cambia-esta-clave-secreta-larga"
+vault_admin_create_key: "CAMBIA-ESTA-CLAVE"
+vault_email_user: "tu_cuenta@brevo.com"
+vault_email_password: "tu_clave_smtp_de_brevo"
+vault_email_from: "contacto@vetmanager.app"

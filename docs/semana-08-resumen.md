@@ -1,0 +1,33 @@
+# Semana 08 — Resumen de trabajo
+
+Proyecto: Vet Manager
+
+Fecha de preparación: 2026-11-04
+
+Actualización: 2026-12-01 (cierre del resumen)
+
+## Hecho
+
+- Completé la sección 9 del `plan-implantacion.md` (mantenimiento, soporte y capacitación): calendario de mantenimiento con tipo, frecuencia, modo automático/manual, responsable y si requiere ventana; tabla de fin de soporte con **fuente y fecha de consulta** para Ubuntu, MySQL, Python y Node.js; política de actualizaciones por tipo de cambio; niveles de soporte N0–N3 con responsables y horarios; matriz de prioridades P1–P4 con tiempos de primera respuesta; y tabla de capacitación por público con objetivo observable, sesión, materiales y forma de evaluación.
+- **Ventana de mantenimiento propuesta:** domingos 02:00–04:00 (hora local) con aviso a los usuarios 48 h antes, máximo 2 h (coincide con la ventana de la §5).
+- **Primera auditoría de dependencias ejecutada (2026-11-19)** con decisión por hallazgo:
+  - `pnpm audit` (frontend): **0 vulnerabilidades**.
+  - `pip-audit`: 18 vulnerabilidades en 4 paquetes → `python-jose` **eliminado** (nadie lo importa; la app usa PyJWT), `ecdsa` desaparece con él, `pip` y `setuptools` actualizados en el Dockerfile; después de la remediación: **"No known vulnerabilities found"**.
+  - `trivy image`: hallazgo residual de `setuptools` explicado como **falso positivo** (el paquete vulnerable no está en la imagen; `pip list` muestra 84.1.0 y `package_index.py` no existe en ningún punto de la imagen).
+- **Dependabot retirado el 2026-11-19** (abrió 8 PRs y ramas `dependabot/*` no deseadas): se eliminó `.github/dependabot.yml` (PR #24) y se deshabilitaron las *security updates*; la política de parches usa ahora `pip-audit` / `pnpm audit` **manuales** con el flujo rama `develop` → CI en verde → PR a `main` → versión de parche.
+- **Runbooks creados:** `docs/runbooks/salud-en-rojo.md` (monitor "Salud" en rojo) y `docs/runbooks/respaldo-fallido.md` (latido de respaldo ausente), enlazados desde la tabla §9.2.
+- **Ayudas en línea creadas:** `docs/guia-rapida.md` y `docs/faq.md`, enlazadas desde la sección "Ayudas en línea" del README, con versión 1.1.0.
+- **Niveles de servicio y canal de reporte documentados**, con la nota de que los tiempos son una propuesta que se acuerdan con el cliente en el acta de la semana 9.
+
+## Verificación y pendiente
+
+- **Cronograma de capacitación pendiente:** las 3 sesiones están definidas (usuarios finales 60 min, soporte N1 30 min, operación N2 90 min) pero las fechas se fijan con el cliente en la sesión de la semana 9.
+- **Canal único de reporte pendiente:** falta crear el formulario/dirección de soporte y enlazarlo en la aplicación (§9.2).
+- **"Probado por" pendiente:** runbooks, guía rápida y FAQ quedan marcados como pendientes de prueba por otro rol (gate de la semana 9: simulacro con observador externo).
+- La ejecución calendárica de las tareas preventivas (parches diarios, restauración de prueba mensual, rotación trimestral de secretos) comienza con la puesta en producción real.
+
+## Evidencia local disponible
+
+- `docs/plan-implantacion.md` §9: calendario, fin de soporte con fuentes, política, auditoría completa con remediaciones, soporte, runbooks, capacitación y ayudas.
+- `docs/runbooks/salud-en-rojo.md`, `docs/runbooks/respaldo-fallido.md`, `docs/guia-rapida.md`, `docs/faq.md`.
+- Commits de remediación en `main` (eliminación de `python-jose`, versiones fijas de `pip`/`setuptools`/`wheel`) y el PR #24 de retirada de Dependabot.

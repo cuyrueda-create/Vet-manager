@@ -1,0 +1,41 @@
+# Laboratorio de la semana 10 (§5.10): un Ubuntu "recién creado" y un nodo de control de Ansible.
+#
+# Uso (desde la raíz del repo):
+#   pwsh infra/laboratorio/arrancar.ps1      # genera la llave, levanta el lab y espera a SSH
+#   docker compose -f infra/laboratorio/compose.yaml run --rm control \
+#     ansible-playbook -i inventario.ini instalar-vet-manager.yml --vault-password-file llaves/vault-pass
+#   (2.ª vez: debe terminar con changed=0 — prueba de idempotencia)
+#   docker compose -f infra/laboratorio/compose.yaml down -v   # borrar el servidor
+#
+# El servidor NO trae Docker, la app ni la configuración: todo eso instala el playbook.
+# Puerto 18443 del equipo → 443 del servidor (Caddy de la app) para la prueba de humo externa.
+# (18443 en vez de 8443: el 8443 lo ocupa el despliegue local vet-manager-caddy.)
+name: vet-lab-s10
+
+services:
+  servidor:
+    build: ./servidor
+    image: servidor:vet-lab
+    hostname: servidor
+    privileged: true
+    cgroup: host
+    tmpfs:
+      - /run
+      - /run/lock
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - docker-servidor:/var/lib/docker          # Docker dentro de Docker necesita sus datos
+      - containerd-servidor:/var/lib/containerd  # fuera del sistema de archivos del contenedor
+    ports:
+      - "127.0.0.1:18443:443"
+
+  control:
+    build: ./control
+    image: control:vet-lab
+    volumes:
+      - ../ansible:/trabajo                      # playbook, inventario, group_vars y plantillas
+      - ../llaves:/trabajo/llaves                # llave SSH y contraseña del vault (gitignored)
+
+volumes:
+  docker-servidor:
+  containerd-servidor:

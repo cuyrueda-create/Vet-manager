@@ -1,0 +1,15 @@
+# Generado por Ansible (instalar-vet-manager.yml). Los cambios a mano se pierden.
+{{ dominio }} {
+{% if tls_interno %}
+	tls internal
+{% endif %}
+	log
+
+	# API y documentación (nombre del servicio en la red interna de Compose,
+	# siempre en el puerto 5000 del contenedor; API_PORT es solo el mapeo externo)
+	@backend path /api/* /auth/* /data/* /users* /mascotas* /clientes* /health /docs* /redoc* /openapi.json
+	reverse_proxy @backend backend:5000
+
+	# SPA React
+	reverse_proxy frontend:5173
+}

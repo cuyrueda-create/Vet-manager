@@ -1,0 +1,35 @@
+# Variables del grupo "vetmanager": todo lo que cambia entre una instalación y otra.
+# Los secretos NO van aquí: van en vault.yml, cifrado con ansible-vault.
+
+# De dónde sale el código (rama o etiqueta de la versión).
+# Si el repositorio es privado, usar un deploy key o token fuera del repo
+# (ansible_ssh_private_key_file / GIT_ASKPASS), nunca credenciales en este archivo.
+fuente_repo: https://github.com/cuyrueda-create/Vet-manager.git
+fuente_version: main
+fuente_subdir: "."
+
+destino: /opt/vet-manager
+app_version: "1.1.0"
+dominio: vet-manager.test
+tls_interno: true            # true: dominio .test con la CA interna de Caddy (lab).
+                             # false: dominio real con Let's Encrypt (puertos 80/443).
+
+# MySQL 8 (§7.3: roles separados vet_owner / vet_app)
+mysql_database: vet_manager
+mysql_app_user: vet_app
+mysql_owner_user: vet_owner
+mysql_root_password: "{{ vault_mysql_root_password }}"
+mysql_password: "{{ vault_mysql_password }}"
+mysql_owner_password: "{{ vault_mysql_owner_password }}"
+
+# Backend FastAPI
+secret_key: "{{ vault_secret_key }}"
+admin_create_key: "{{ vault_admin_create_key }}"
+cors_origins: "https://{{ dominio }}"
+
+# Correo transaccional (Brevo; ver docs/despliegue-render.md)
+email_host: smtp-relay.brevo.com
+email_port: 587
+email_user: "{{ vault_email_user }}"
+email_password: "{{ vault_email_password }}"
+email_from: "{{ vault_email_from }}"

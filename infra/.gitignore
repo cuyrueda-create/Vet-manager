@@ -1,0 +1,19 @@
+# Nunca al repositorio: llaves, secretos y estado de OpenTofu (semana 10).
+
+# Llaves SSH
+llaves/
+*.pem
+*.key
+
+# Ansible Vault: la contraseña vive fuera del repo y vault.yml va cifrado
+ansible/group_vars/*/vault.yml
+.vault_pass*
+vault-password*
+
+# OpenTofu
+*.tfstate
+*.tfstate.*
+.terraform/
+tfplan*
+*.tfvars
+*.tfvars.json
