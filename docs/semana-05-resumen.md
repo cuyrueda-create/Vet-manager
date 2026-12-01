@@ -16,8 +16,7 @@ Actualización: 2026-12-01 (cierre del resumen)
 
 ## Verificación y pendiente
 
-- **Pendiente único de la semana:** el último punto de la lista §6.5 — la migración de datos a la base gestionada con huellas idénticas y prueba de humo después del corte (§2.8). Todo lo demás de la lista está marcado `[x]`.
-- La migración §2.8 quedó documentada con el procedimiento previsto (congelar escrituras → volcar → importar → huellas → humo → decidir) y con el método de huellas ya probado localmente en §3.5; falta ejecutarla contra la instancia de Aiven.
+- **Migración §2.8 ensayada y cerrada (2026-12-01):** ejecución real de 7 pasos (congelar → volcar → instancia destino nueva con el mismo `initdb` → importar → **huellas idénticas: 22 tablas, 157 filas, PK 21/FK 26/UNIQUE 7, alembic `0002`** → API `1.1.1` levantada contra el destino con `GET /health` **200** → reapertura del origen con `200`). Detalle en §2.8. El único paso que queda es apuntar `DB_HOST` a la instancia **Aiven**, que depende de la cuenta del cliente.
 
 ## Evidencia local disponible
 

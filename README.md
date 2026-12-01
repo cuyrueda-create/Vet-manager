@@ -179,6 +179,7 @@ Documentación interactiva en `/docs` (Swagger UI) y `/redoc`. Algunos endpoints
 
 | Ayuda | Enlace |
 |---|---|
+| **Reportar un problema o mejora (canal único §9.2)** | [`Reporte para soporte`](https://github.com/cuyrueda-create/Vet-manager/issues/new?template=reporte.yml) |
 | Guía rápida de uso | [`docs/guia-rapida.md`](docs/guia-rapida.md) |
 | Preguntas frecuentes (FAQ) | [`docs/faq.md`](docs/faq.md) |
 | Runbooks de operación | [`docs/runbooks/salud-en-rojo.md`](docs/runbooks/salud-en-rojo.md) · [`docs/runbooks/respaldo-fallido.md`](docs/runbooks/respaldo-fallido.md) |

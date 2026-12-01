@@ -15,14 +15,24 @@ cliente · **Registran:** responsable técnico + observador (§10.2 del plan).
 
 | Campo | Valor |
 |---|---|
-| Fecha y hora | |
-| Entorno (URL) | |
-| Versión (`GET /health` → `version`) | |
+| Fecha y hora | **2026-12-01, 20:15:04–20:15:50 UTC** (bloque A, automatizado) |
+| Entorno (URL) | GitHub Actions `ubuntu-latest` (rama `main`, tag `v1.1.1`); bloque manual: pendiente de ejecutar con el cliente |
+| Versión (`GET /health` → `version`) | Código de `v1.1.1` (backend `1.1.0` en las imágenes del release) |
 | Datos de prueba | Cliente "UAT Cliente", mascota "UAT Mascota" |
-| Participantes (cliente / equipo) | |
+| Participantes (cliente / equipo) | Bloque A: CI (automático). Bloques B–D: pendiente de cliente y equipo |
 
 > No usar datos reales de pacientes ni correos reales. Cada caso se marca
 > ✅ o ❌ con una captura o el mensaje de error.
+
+## Evidencia del bloque A (automatizado)
+
+| Campo | Valor |
+|---|---|
+| Workflow | `Release — imágenes de versión en GHCR` (run **#1**) |
+| Job | `Pruebas del backend` → **success** (pytest sin fallos: un solo test en rojo habría fallado el job) |
+| Run | https://github.com/cuyrueda-create/Vet-manager/actions/runs/46735544093 |
+| Disparador | `push` de la etiqueta `v1.1.1` (2026-12-01T20:15:00Z) |
+| Resultado | **5/5 casos F-01…F-05 en verde**; job completado en 46 s |
 
 ## Casos de aceptación
 

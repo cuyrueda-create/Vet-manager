@@ -18,14 +18,15 @@ Actualización: 2026-12-01 (cierre del resumen)
 
 ## Verificación y pendiente
 
-- **Entrega continua pendiente:** falta el workflow de release que construya y publique las imágenes a GHCR en el evento etiqueta `vX.Y.Z` y el secreto `RENDER_DEPLOY_HOOK_URL` (ambiente `produccion`) para el despliegue automático en Render; hasta entonces el despliegue en nube es manual desde el blueprint (§8.2, §8.4).
-- **Canal de alertas pendiente:** no existe todavía el canal de mensajería del equipo ni el horario de atención formal (§8.5); la propuesta es horas hábiles con P1 24 h.
-- **Evidencia de alerta pendiente:** falta capturar una alerta real de Uptime Kuma y su recuperación (se dispara con el runbook `docs/runbooks/salud-en-rojo.md`).
+- **Entrega continua:** workflow `release.yml` creado y **probado en real** — etiqueta `v1.1.1` → [run #1](https://github.com/cuyrueda-create/Vet-manager/actions/runs/46735544093) **success** (job `Pruebas del backend` 46 s + job `Construir y publicar imágenes` publicando `vet-manager-backend/frontend:1.1.1` en GHCR). **Pendiente externo:** el secreto `RENDER_DEPLOY_HOOK_URL` para el despliegue automático en Render (hasta entonces es manual desde el blueprint, §8.2/§8.4).
+- **Canal de alertas pendiente:** no existe todavía el canal de mensajería del equipo ni el horario de atención formal (§8.5); la propuesta es horas hábiles con P1 24 h (lo crea el cliente).
+- **Evidencia de alerta capturada (2026-12-01):** experimento real `alerta-kuma.ps1` — se paró el backend y el monitor 2 pasó de `status=1` (up) a **`status=0` (down, 2 reintentos agotados)** y volvió a `status=1` al recuperar el servicio; ciclo up → down → up leído en `kuma.db` (§8.5).
 - Las reglas de protección de rama/etiquetas están **propuestas** en el plan; su configuración en GitHub es una acción del usuario.
 
 ## Evidencia local disponible
 
 - `.github/workflows/sonarcloud.yml` (job `tests` con `needs` hacia el scan) y `sonar-project.properties`.
-- `docs/plan-implantacion.md` §8: tabla de evidencia con los commits, el análisis de SonarCloud y los monitores.
+- `.github/workflows/release.yml` y el [run #1 del release `v1.1.1`](https://github.com/cuyrueda-create/Vet-manager/actions/runs/46735544093) en verde (2026-12-01).
+- `docs/plan-implantacion.md` §8: tabla de evidencia con los commits, el análisis de SonarCloud, el release y los monitores.
 - `deploy/compose.prod.yaml` (servicio `uptime-kuma`, UI en loopback) y `scripts/respaldar.sh` (latido con `KUMA_PUSH_URL`).
-- `kuma.db` con los monitores 2 y 3 en `status=1`.
+- `kuma.db` con los monitores 2 y 3 en `status=1` y el ciclo de alerta real (up → down → up) de 2026-12-01.

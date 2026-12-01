@@ -18,7 +18,7 @@ Actualización: 2026-12-01 (cierre del resumen)
 
 ## Verificación y pendiente
 
-- **§7.2 pendiente de servidor real:** el endurecimiento de SSH (`PasswordAuthentication no`) y UFW están definidos como configuración prevista, sin servidor Linux real donde aplicarlos; el cloud-init de la semana 10 ya los automatiza para el primer arranque.
+- **§7.2 ejecutado y verificado en servidor real (2026-12-01, laboratorio de la semana 10):** el playbook aplica UFW (`deny` por defecto, solo 22/80/443) y endurece SSH (`PermitRootLogin no`, `PasswordAuthentication no`, `KbdInteractiveAuthentication no`). Evidencia (`evidencia-seguridad.ps1`): UFW `Status: active`; intento de login por contraseña desde otro host → `Permission denied (publickey)`; barrido desde el nodo de control → 22/80/443 **abiertos**, **3306/5000/8081 cerrados**; `authorized_keys` `600`. Detalle completo en §7.2 del plan.
 - **Rotación de secretos pendiente del usuario:** la app password de Gmail y las claves antiguas aparecieron en el historial de Git; se sacaron del árbol actual pero deben rotarse en Brevo/Google y limpiarse del historial (§7.4).
 - **3ª copia de la regla 3-2-1** (fuera del sitio) pendiente de configurar (§3.1).
 - Los objetivos RPO 24 h / RTO 4 h siguen como propuesta pendiente de aprobación del responsable del negocio.

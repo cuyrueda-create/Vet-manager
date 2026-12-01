@@ -18,16 +18,18 @@ Actualización: 2026-12-01 (cierre del resumen)
 - **Runbooks creados:** `docs/runbooks/salud-en-rojo.md` (monitor "Salud" en rojo) y `docs/runbooks/respaldo-fallido.md` (latido de respaldo ausente), enlazados desde la tabla §9.2.
 - **Ayudas en línea creadas:** `docs/guia-rapida.md` y `docs/faq.md`, enlazadas desde la sección "Ayudas en línea" del README, con versión 1.1.0.
 - **Niveles de servicio y canal de reporte documentados**, con la nota de que los tiempos son una propuesta que se acuerdan con el cliente en el acta de la semana 9.
+- **Canal único de reporte creado (2026-12-01):** plantilla de formulario [`reporte.yml`](../.github/ISSUE_TEMPLATE/reporte.yml) con prioridad P1–P4, ambiente, pasos de reproducción y comprobaciones previas; **enlazado desde la sección "Ayudas en línea" del README** y descrito en la §9.2 del plan.
+- **Calendario de capacitación con fechas (2026-12-01):** 3 sesiones fechadas en la §9.3 — martes **2026-12-08** (usuarios finales, 60 min, presencial), jueves **2026-12-10** (soporte N1, 30 min, videollamada) y viernes **2026-12-11** (operación N2, 90 min, taller), con reserva de repaso (2026-12-07) y sesión de refuerzo (2026-12-14); la confirmación con el cliente queda para el acta §10.
 
 ## Verificación y pendiente
 
-- **Cronograma de capacitación pendiente:** las 3 sesiones están definidas (usuarios finales 60 min, soporte N1 30 min, operación N2 90 min) pero las fechas se fijan con el cliente en la sesión de la semana 9.
-- **Canal único de reporte pendiente:** falta crear el formulario/dirección de soporte y enlazarlo en la aplicación (§9.2).
+- **Confirmación de las fechas con el cliente:** el calendario está propuesto con fechas concretas; la firma/confirmación es parte del acta de la semana 9.
 - **"Probado por" pendiente:** runbooks, guía rápida y FAQ quedan marcados como pendientes de prueba por otro rol (gate de la semana 9: simulacro con observador externo).
 - La ejecución calendárica de las tareas preventivas (parches diarios, restauración de prueba mensual, rotación trimestral de secretos) comienza con la puesta en producción real.
 
 ## Evidencia local disponible
 
-- `docs/plan-implantacion.md` §9: calendario, fin de soporte con fuentes, política, auditoría completa con remediaciones, soporte, runbooks, capacitación y ayudas.
+- `docs/plan-implantacion.md` §9: calendario, fin de soporte con fuentes, política, auditoría completa con remediaciones, soporte, runbooks, capacitación (con fechas) y ayudas.
+- `.github/ISSUE_TEMPLATE/reporte.yml` (canal único de reporte) enlazado en el README §"Ayudas en línea".
 - `docs/runbooks/salud-en-rojo.md`, `docs/runbooks/respaldo-fallido.md`, `docs/guia-rapida.md`, `docs/faq.md`.
 - Commits de remediación en `main` (eliminación de `python-jose`, versiones fijas de `pip`/`setuptools`/`wheel`) y el PR #24 de retirada de Dependabot.

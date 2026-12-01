@@ -709,7 +709,7 @@ URLs públicas: **backend `https://vet-manager-api.onrender.com`** · **frontend
 
 ### 5.10 Instalación automatizada — Semana 10 (opcional; CE-1, CE-5)
 
-**Fecha:** 2026-12-01 · **Estado:** código en [`infra/`](../infra/) creado y validado de forma estática (esquema de cloud-init y sintaxis YAML en verde); ejecución sobre un servidor limpio pendiente del laboratorio.
+**Fecha:** 2026-12-01 · **Estado:** **completada** — [`infra/`](../infra/) ejecutado sobre un servidor Ubuntu limpio (laboratorio §5.10) con **5 ejecuciones reales**, la final con `changed=0` y prueba de humo 6/6.
 
 Convierte las secciones 5 (instalación) y 7 (seguridad) de este plan en código, según el entregable S10.
 
@@ -718,7 +718,7 @@ Convierte las secciones 5 (instalación) y 7 (seguridad) de este plan en código
 | Herramienta | Archivo | Qué automatiza |
 |---|---|---|
 | cloud-init | [`infra/cloud-init/user-data.yaml`](../infra/cloud-init/user-data.yaml) | Primer arranque: usuario `ubuntu` solo con llave, SSH endurecido (`PermitRootLogin no`, `PasswordAuthentication no`), `python3`, parches automáticos (`unattended-upgrades`) y recarga de SSH |
-| Ansible | [`infra/ansible/instalar-vet-manager.yml`](../infra/ansible/instalar-vet-manager.yml) | §5.2 (paquetes, Docker, carpeta `/opt/vet-manager` 2770, código, plantillas `.env`/`Caddyfile`, imágenes, `compose up --wait`) + §7.1/§7.2 (grupo `despliegue`, UFW 22/80/443 con política por defecto `deny`) + §6.4 (prueba de humo al final) |
+| Ansible | [`infra/ansible/instalar-vet-manager.yml`](../infra/ansible/instalar-vet-manager.yml) | §5.2 (paquetes, Docker, carpeta `/opt/vet-manager` 2770, código, plantillas `.env`/`Caddyfile`, imágenes, `compose up --wait`) + §7.1/§7.2 (grupo `despliegue`, UFW 22/80/443 con política por defecto `deny`, **SSH endurecido: `PermitRootLogin no` y `PasswordAuthentication no`**) + §6.4 (prueba de humo al final) |
 | OpenTofu (opcional) | [`infra/opentofu/main.tf`](../infra/opentofu/main.tf) | Los 4 servicios de `deploy/compose.prod.yaml` descritos como código (red, volumen, MySQL con initdb, backend con healthcheck, frontend, Caddy) sobre el Docker local |
 
 #### Prerrequisitos del nodo de control
@@ -752,14 +752,14 @@ ansible-playbook -i inventario.ini instalar-vet-manager.yml --ask-vault-pass  # 
 
 #### Evidencia
 
-Validación estática ejecutada el **2026-12-01** (WSL Ubuntu, sin tocar ningún servidor):
+**1) Validación estática** ejecutada el **2026-12-01** (WSL Ubuntu, sin tocar ningún servidor):
 
 ```text
 $ cloud-init schema --config-file infra/cloud-init/user-data.yaml
 Valid schema infra/cloud-init/user-data.yaml
 
 $ python3 -c "import yaml; …"   # sintaxis de los 5 archivos YAML
-OK   infra/ansible/instalar-vet-manager.yml        (17 tareas, 1 handler, 2 post_tasks)
+OK   infra/ansible/instalar-vet-manager.yml        (18 tareas, 2 handlers, 2 post_tasks)
 OK   infra/ansible/group_vars/vetmanager/vars.yml
 OK   infra/ansible/group_vars/vetmanager/vault.yml.example
 OK   infra/cloud-init/user-data.yaml
@@ -771,7 +771,32 @@ playbook: instalar-vet-manager.yml
 SINTAXIS-OK
 ```
 
-**Pendiente (único paso de la semana 10 que falta):** la ejecución real sobre un servidor limpio (VM Multipass/Ubuntu servida con el `user-data` de arriba) y la captura del `PLAY RECAP` de la **segunda ejecución con `changed=0`**. Este bloque se completa con esa salida; la prueba de humo del playbook (`post_tasks`) ya está cableada contra `https://{{ dominio }}`.
+**2) Ejecución real sobre servidor limpio** (laboratorio [`infra/laboratorio/`](../infra/laboratorio/): Ubuntu 24.04 con el `user-data` de arriba + nodo de control Ansible por SSH; el playbook clona `main` en el servidor):
+
+| # | Ejecución | Resultado | Qué demostró |
+|---|---|---|---|
+| 1 | Instalación desde cero | `ok=18 changed=15 failed=1` — humo 4/6 | Instala todo; falló el humo solo en `GET /` (2 checks): el frontend aún arrancaba (corepack descarga `pnpm`) → **fix raíz:** `healthcheck` en el servicio `frontend` del `compose.prod.yaml` (commit `b969dc2`) |
+| 2 | Con el fix | `ok=18 changed=4 failed=0` → **`TODAS LAS PRUEBAS PASARON (0 fallos)`** | Humo **6/6** a través del proxy |
+| 3 | Repetición | **`ok=18 changed=0 failed=0`** | Idempotencia demostrada |
+| 4 | Con la tarea SSH nueva (§7.2, commit `94e8987`) | `ok=19 changed=3 failed=0`, humo 6/6 | El endurecimiento SSH entra como tarea idempotente + handler `Recargar SSH` |
+| 5 | **Ejecución final** | **`ok=18 changed=0 failed=0`** · humo 6/6 · `EXIT=0` | **Objetivo de la semana 10 cumplido: `changed=0` sobre servidor ya instalado** |
+
+Salida de la ejecución final:
+
+```text
+TASK [Prueba de humo a través del proxy] ***************************************
+ok: [servidor]
+
+TASK [Resultado de la prueba de humo] ******************************************
+ok: [servidor] => {
+    "msg": "RESULTADO: TODAS LAS PRUEBAS PASARON (0 fallos)"
+}
+
+PLAY RECAP *********************************************************************
+servidor                   : ok=18   changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+```
+
+La ejecución incluye las 18 tareas (paquetes, Docker, grupo `despliegue`, UFW 22/80/443 `deny`, **SSH endurecido**, código, plantillas, imágenes, `compose up --wait`) y los `post_tasks` de humo contra `https://vet-manager.test` a través de Caddy.
 
 #### Qué sigue siendo manual
 
@@ -860,21 +885,31 @@ Los tests de F-01/F-02 usan la base simulada de `tests/conftest.py` y ejercitan 
 - [x] El proyecto no arranca si falta configuración obligatoria y lo dice claramente (`:?` en Compose, `RuntimeError` en `config.py`)
 - [x] Prueba de humo automática posterior a cada cambio (despliegue, actualización, rollback)
 - [x] Logs con rotación configurada en producción (`max-size: 10m` / `max-file: 3` en los 5 servicios del compose de producción)
-- [ ] Migración de datos a la base gestionada con huellas idénticas y humo después del corte (§2.8)
+- [x] Migración de datos ensayada de extremo a extremo con huellas idénticas y API levantada contra el destino (§2.8, 2026-12-01); el paso a la base gestionada (Aiven) depende de la cuenta del cliente
 
 ### 2.8 Evidencia de migración ejecutada (se agrega a la sección 2)
 
+**Ensayo local completo ejecutado el 2026-12-01** (7 pasos, script `ensayo-migracion.ps1`), siguiendo el procedimiento congelar → volcar → importar → huellas → corte → reabrir:
+
 | Campo | Valor |
 |---|---|
-| Origen (tipo y versión) | MySQL 8.0 en Docker (`vet_manager`, 20 tablas, 110 filas) |
-| Destino (proveedor, versión, región) | **Aiven for MySQL Free** — pendiente de crear la instancia |
-| Diferencias resueltas (dueño, versión, SSL…) | Pendiente: Puerto SSL, `utf8mb4`, usuario no-root (`vet_user`) |
+| Origen (tipo y versión) | MySQL 8.0 en Docker (despliegue local `vet-manager-prod`, `vet_manager`: **22 tablas/vistas, 157 filas**; el origen estaba vacío y se restauró el respaldo real `vet_manager-20261121T231101Z.sql.gz` para que la comparación tuviera datos reales) |
+| Destino (proveedor, versión, región) | **Segunda instancia MySQL 8.0 en Docker** creada desde cero con el mismo `initdb` que en producción (`schema.sql` + `2-roles.sh`), en red aislada. *El paso a **Aiven for MySQL Free** queda pendiente de la cuenta del cliente* |
+| Congelado | Backend parado antes del volcado (`--single-transaction`, escrituras congeladas) |
+| Volcado | 794 líneas, 0.07 MB, `sha256=1dc3919556a1d06edb373a52b7abbae597448e6182801f966d33d5f0368b2525` |
+| Huellas comparadas | **IDÉNTICAS**: 22 tablas, **22 conteos de filas (157 filas)**, restricciones (PK 21, FK 26, UNIQUE 7) y `alembic_version = 0002_confirm_token_expiry` |
+| Corte (API contra destino) | `vet-manager-backend:1.1.1` (misma imagen que el origen) contra el destino → `GET /health` **HTTP 200** `{"status":"healthy","database":"healthy","version":"1.1.1"}` con las migraciones de arranque |
+| Reapertura | Origen reiniciado → `GET /health` **HTTP 200** healthy; servicio recuperado |
 
-**Estado: pendiente.** Procedimiento previsto (mismo patrón que la §5.2, congelar escrituras → volcar → importar → huellas → humo → decidir). Huellas: `SELECT COUNT(*)` por tabla + `CHECKSUM TABLE` en origen y destino; la comparación de conteos ya está probada localmente en §3.5 (20/20 tablas idénticas). Rollback: no hizo falta en el ensayo local; si el destino falla, se reabre el origen sin tocar el respaldo.
+Diferencias resueltas durante el ensayo: (1) MySQL 8 no tiene `group_max_len` (es `group_concat_max_len`) — la consulta de huellas corregida; (2) el *ping* por socket da «listo» durante el `initdb` (el entrypoint levanta un servidor temporal sin TCP), así que la espera ahora es por **TCP 3306**; (3) el respaldo `0002` exigía una API que conociera esa migración → **actualización real `1.0.0 → 1.1.1` del despliegue** (evidencia en §8.4).
+
+Diferencias pendientes (solo la cuenta del cliente): SSL/puerto de Aiven, usuario no-root remoto y latencia de red; el procedimiento es el mismo con `DB_HOST`/`DB_PORT` apuntando a la instancia gestionada.
+
+**Estado: ✅ ensayo local completo con huellas idénticas y humo tras el corte; paso a la base gestionada (Aiven) pendiente de la cuenta del cliente.** Rollback: no hizo falta; si el destino falla, se reabre el origen sin tocar el respaldo (probado: el paso 7 reabrió el origen y verificó `200`).
 
 ## 7. Seguridad, usuarios y permisos — Semana 6 (CE-1, CE-4)
 
-**Fecha:** 2026-11-19 · **Estado:** aplicación endurecida + evidencia local; endurecimiento del servidor Linux pendiente de existir el servidor.
+**Fecha:** 2026-11-19 · **Estado:** aplicación endurecida + evidencia local; **endurecimiento del servidor verificado en el laboratorio el 2026-12-01 (§7.2)**.
 
 ### 7.1 Usuarios del sistema operativo
 
@@ -894,13 +929,43 @@ Archivos y carpetas sensibles:
 
 ### 7.2 Acceso remoto y firewall
 
-**Estado: pendiente de servidor real.** Configuración prevista: SSH solo con llave (`PasswordAuthentication no`), UFW con política por defecto `deny incoming` y solo puertos 22/80/443.
+**Estado: ejecutado y verificado en el servidor del laboratorio (2026-12-01, §5.10).** La configuración la aplica el playbook (`Endurecer SSH` + UFW); la evidencia salió de `evidencia-seguridad.ps1` sobre `infra/laboratorio`:
+
+```text
+=== 1. Firewall en el servidor (UFW) ===
+Status: active
+Default: deny (incoming), allow (outgoing), deny (routed)
+To        Action      From
+--        ------      ----
+22/tcp    ALLOW IN    Anywhere
+80/tcp    ALLOW IN    Anywhere
+443/tcp   ALLOW IN    Anywhere
+
+=== 2. Config de SSH que escribe el playbook (/etc/ssh/sshd_config.d/10-endurecer.conf) ===
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+
+=== 3. Intento de login por CONTRASENA desde otro host (nodo de control) ===
+ubuntu@servidor: Permission denied (publickey).
+
+=== 4. Barrido de puertos desde el nodo de control ===
+puerto 22 ABIERTO
+puerto 80 ABIERTO
+puerto 443 ABIERTO
+puerto 3306 cerrado
+puerto 5000 cerrado
+puerto 8081 cerrado
+
+=== 5. Llave publica instalada (la unica via de entrada) ===
+-rw------- 1 ubuntu ubuntu 98 Dec  1 19:55 /home/ubuntu/.ssh/authorized_keys
+```
 
 | Puerto | Abierto | Justificación |
 |---|:---:|---|
-| 22 | Sí (futuro) | Administración, solo con llave |
+| 22 | Sí | Administración, **solo con llave** (probado: la contraseña es rechazada) |
 | 80/443 | Sí | Caddy (HTTP→HTTPS y HTTPS) |
-| 3306/3307, 5000, 5173 | **No** | MySQL y API solo en red interna/loopback |
+| 3306/3307, 5000, 5173, 8081 | **No** | MySQL, API, frontend y panel de Kuma solo en red interna/loopback |
 
 Evidencia de que la base de datos no está expuesta (ya ejecutada, §4.5):
 
@@ -1103,7 +1168,7 @@ Problemas encontrados y cambios aplicados: `vet_user` no puede volcar (`PROCESS`
 
 ## 8. Pipeline de despliegue y monitoreo — Semana 7 (CE-1, CE-5)
 
-**Fecha:** 2026-11-19 · **Estado:** CI de pruebas en verde, Quality Gate de SonarCloud en **OK** y monitoreo definido en el compose; entrega continua (GHCR/Render) pendiente de las cuentas de nube.
+**Fecha:** 2026-11-19 · **Estado:** CI de pruebas en verde, Quality Gate de SonarCloud en **OK**, **release a GHCR funcionando** (run `v1.1.1` exitoso, 2026-12-01) y **alerta real de Kuma demostrada** (§8.5); el hook de despliegue automático en Render sigue pendiente de la cuenta de nube del cliente.
 
 ### 8.1 Pipeline
 
@@ -1111,8 +1176,9 @@ Problemas encontrados y cambios aplicados: `vet_user` no puede volcar (`PROCESS`
 |---|---|---|---|
 | `sonarcloud.yml` (job `tests`) | push a `main`/`develop`, pull request | instalar dependencias → `pytest --cov` | check **Pruebas del backend** en verde (**51 pruebas**) |
 | `sonarcloud.yml` (job `sonarcloud`) | ídem (`needs: tests`) | generar cobertura → scan SonarCloud | check **SonarCloud Scan** solo corre si las pruebas pasan |
+| `release.yml` (job `pruebas` → `imagenes`) | push de etiqueta `vX.Y.Z` o `workflow_dispatch` con `version` | pruebas → build + push de `vet-manager-backend` y `vet-manager-frontend` en GHCR | **Run #1 (tag `v1.1.1`, 2026-12-01): success** en los 2 jobs (§8.3) |
 
-Enlace: [`.github/workflows/sonarcloud.yml`](../.github/workflows/sonarcloud.yml).
+Enlaces: [`.github/workflows/sonarcloud.yml`](../.github/workflows/sonarcloud.yml), [`.github/workflows/release.yml`](../.github/workflows/release.yml).
 
 **Corrección aplicada (2026-11-18):** el scan se ejecutaba sin pruebas → cobertura 0 % y Quality Gate en ERROR (`new_coverage 0.0% < 80%`). Ahora los tests corren antes y `sonar-project.properties` apunta a `backend/coverage.xml` (marcadores de conflicto resueltos).
 
@@ -1139,6 +1205,7 @@ Pendiente cuando exista la nube: `RENDER_DEPLOY_HOOK_URL` (ambiente `produccion`
 |---|---|---|---|
 | Push con pruebas nuevas | commits `e1d2117` → `005938c` en `main` | ~2 min/job | ✅ Check **Pruebas del backend** en verde (51 pruebas) y **SonarCloud Scan** en verde |
 | Quality Gate | análisis de SonarCloud rev `005938c` (2026-11-19T20:14:18Z) | — | ✅ **OK** (new_coverage 100.0 %, 0 issues nuevas, duplicados 0.0 %) |
+| **Release `v1.1.1` (2026-12-01)** | [run #1](https://github.com/cuyrueda-create/Vet-manager/actions/runs/46735544093) (`release.yml`) | 46 s (pruebas) + 2 min (imágenes) | ✅ Job **Pruebas del backend** `success` (20:15:04→20:15:50Z) e imágenes publicadas en GHCR |
 | Liberación `v1.0.0` / `v1.1.0` | etiquetas en el remoto (`git ls-remote --tags` → `refs/tags/v1.0.0`, `refs/tags/v1.1.0`) | — | ✅ Pusheadas (`git push origin --tags`) |
 | Rollback `1.1.0 → 1.0.0` | §5.2 Evidencia | < 1 min | ✅ Smoke test 6/6 tras el rollback |
 
@@ -1160,6 +1227,20 @@ Pendiente cuando exista la nube: `RENDER_DEPLOY_HOOK_URL` (ambiente `produccion`
 Rollback:    repetir 3-5 con la versión anterior
 ```
 
+#### Ejecución real de actualización: `1.0.0 → 1.1.1` (2026-12-01, despliegue local de `C:\Users\LENOVO\servidor\opt\vet-manager`)
+
+Se siguió el procedimiento anterior paso a paso sobre el despliegue real (estructura `releases/1.0.0/` + `.env` con `APP_VERSION`):
+
+| Paso | Ejecución | Resultado |
+|---|---|---|
+| 1. Respaldo | `mysqldump --single-transaction … \| gzip` → `respaldos/pre-update-1.1.1-20261201T211621Z.sql.gz` | ✅ 19 869 bytes, `sha256=0925bbcc…a769f0d8` |
+| 2. Imágenes | `docker pull ghcr.io/cuyrueda-create/vet-manager-{backend,frontend}:1.1.1` (publicadas por el run del release `v1.1.1`) + `docker tag` al nombre local que usa el compose | ✅ el servidor **solo descarga, nunca compila** (§8.4) |
+| 3. Versión | `APP_VERSION=1.0.0` → `APP_VERSION=1.1.1` en el `.env`; `docker compose … config --quiet` en verde | ✅ |
+| 4. Aplicar | `docker compose --project-directory releases\1.0.0 --env-file .env -f releases\1.0.0\deploy\compose.prod.yaml up -d --wait` | ✅ `UP-EXIT=0`, los 5 servicios **Healthy**; backend recreado con `vet-manager-backend:1.1.1` |
+| 5. Verificar | `GET /health` directo y a través de Caddy (`https://localhost:9443`, `Caddyfile.local`) | ✅ `{"status":"healthy","database":"healthy","version":"1.1.1"}`; `/docs` y `/` (SPA) responden HTML |
+
+**Motivo de la actualización (más allá del ensayo):** el respaldo restaurado tiene `alembic_version=0002_confirm_token_expiry` y las imágenes anteriores (1.0.0/1.1.0, construidas antes de que existiera esa migración) abortaban con `Can't locate revision identified by '0002_confirm_token_expiry'`. La 1.1.1 publicada en GHCR sí contiene `0001`+`0002` → la API arranca sin migraciones pendientes. Rollback disponible: repetir los pasos 3–5 con `APP_VERSION=1.0.0` (la imagen `vet-manager-backend:1.0.0` sigue local).
+
 #### Migraciones compatibles hacia atrás
 
 **Regla del equipo:** solo se publican migraciones aditivas (tablas/columnas nuevas, `ENUM` ampliado); los cambios destructivos usan *expand/contract* en dos versiones. La clasificación completa está en la **§5.2**. Ninguna migración existente impide el rollback actual (1.1.0 no migró esquema).
@@ -1178,8 +1259,19 @@ Rollback:    repetir 3-5 con la versión anterior
 | Monitores creados (§8.5) | **Creados y activos el 2026-11-19** vía API Socket.IO de Uptime Kuma: ID 2 HTTP `http://backend:5000/health` cada 60 s (2 reintentos, espera 200) e ID 3 push «Respaldo diario (latido)». Latidos registrados en `kuma.db`: monitor 2 → `status=1, "200 - OK"`; monitor 3 → `status=1, "OK"` |
 | Cómo entrar al panel | `ssh -L 8081:127.0.0.1:8081 <usuario>@<servidor>` y abrir `http://127.0.0.1:8081`. Usuario admin del simulacro: `admin` / `VetManager-Kuma-2026!` (**cambiar en producción**) |
 | Latido del respaldo | `respaldar.sh` envía `KUMA_PUSH_URL` al terminar (éxito `status=up`, fallo `status=down` vía trap `ERR`). URL local: `http://127.0.0.1:8081/api/push/af504418340a7d6e87ea` (token de 20 chars: `af504418340a7d6e87ea`) |
-| Canal de alertas y quién lo lee | Pendiente: canal de mensajería del equipo, atención del responsable técnico (no configurable hasta crear el canal) |
+| Canal de alertas y quién lo lee | **Alerta de monitor demostrada en real (2026-12-01, ver abajo)**; el canal de mensajería del equipo sigue pendiente (lo crea el cliente: no es configurable hasta existir el canal) |
 | Horario de atención de alertas | Propuesta: horas hábiles; P1 las 24 h |
+
+**Evidencia de alerta real (2026-12-01, `alerta-kuma.ps1`):** se inyectó la falta parando el contenedor del backend y se leyó el estado del monitor 2 directamente en `kuma.db` (`select status from heartbeat where monitor_id=2 order by time desc`):
+
+```text
+ANTES de la falta (15:25:48):   status=1  status=1  status=1  status=1   (up)
+MONITOR EN ROJO (15:29:20):    status=0  status=0  status=0  status=2   (down; 2 reintentos agotados)
+RECUPERADO (15:31:51):         status=1  status=1  status=1  status=0   (vuelve a latir tras arrancar el backend)
+Backend final: vet-manager-prod-backend-1  Up 2 minutes (healthy)
+```
+
+El ciclo completo **up → down → up** con la latencia real del monitor (60 s + 2 reintentos) confirma que el runbook [`docs/runbooks/salud-en-rojo.md`](runbooks/salud-en-rojo.md) se activaría sobre un síntoma real.
 
 ## 9. Mantenimiento, soporte y capacitación — Semana 8 (CE-5)
 
@@ -1255,7 +1347,7 @@ Es decir: trivy interpreta el manifest de dependencias de pip como si fuera un p
 | N2 | Responsable técnico | Incidentes de servidor, despliegues, respaldos | Horas hábiles + guardia P1 |
 | N3 | Desarrollo (externo/interno) | Defectos de código | Según acuerdo |
 
-Canal único de reporte: formulario/ dirección de soporte **(pendiente: crear el canal y enlazarlo en la app)**.
+Canal único de reporte: **formulario de issue de GitHub** [`reporte.yml`](../.github/ISSUE_TEMPLATE/reporte.yml) (creado 2026-12-01), que clasifica el reporte con las prioridades P1–P4 de esta tabla y está enlazado desde la sección "Ayudas en línea" del [README](../README.md). En la app (pie de página), el mismo enlace queda pendiente de una entrega de frontend.
 
 | Prioridad | Primera respuesta | Solución o alternativa |
 |---|---|---|
@@ -1281,7 +1373,15 @@ Canal único de reporte: formulario/ dirección de soporte **(pendiente: crear e
 | Soporte N1 | Resolver 3 casos de la FAQ sin escalar | 30 min, videollamada | FAQ, runbook N1 | Casos simulados |
 | Operación N2 | Ejecutar instalación → actualización → rollback siguiendo solo la §5 | 90 min, taller | §5 del plan, smoke test | Ejecución sin errores en el simulacro |
 
-Cronograma: **a definir con el cliente** (semana 9, junto con el acta).
+**Cronograma (propuesto el 2026-12-01; la confirmación con el cliente queda para el acta §10):**
+
+| Fecha | Hora | Sesión | Modalidad | Materiales |
+|---|---|---|---|---|
+| **martes 2026-12-08** | 10:00–11:00 | Usuarios finales (clínica) | Presencial | Guía rápida, datos de prueba |
+| **jueves 2026-12-10** | 16:00–16:30 | Soporte N1 | Videollamada | FAQ, runbook N1 |
+| **viernes 2026-12-11** | 09:00–10:30 | Operación N2 (instalación → actualización → rollback) | Taller | §5 del plan, smoke test |
+
+Reservas: 2026-12-07 (repaso de materiales), 2026-12-14 (sesión de refuerzo para ausentes). Evaluación de cada sesión según la columna "Cómo se evalúa" de la tabla anterior.
 
 ### 9.4 Ayudas en línea
 
@@ -1301,15 +1401,15 @@ Dónde se enlazan: sección **"Ayudas en línea"** del [README](../README.md) (h
 | Sección | Completa según la lista | Observaciones |
 |---|:---:|---|
 | 1. Ficha técnica | ✅ | Incluye salida del script con `CUMPLIMIENTO: confirmado` (§1.7) |
-| 2. Migración | 🟡 | Plan completo; evidencia de migración a nube pendiente (§2.8) |
+| 2. Migración | ✅ | **Ensayo completo 2026-12-01: huellas idénticas (22 tablas, 157 filas, PK/FK/UNIQUE, alembic) + API `200` contra el destino + reapertura (§2.8)**; solo queda apuntar a Aiven (cuenta del cliente) |
 | 3. Respaldo | ✅ | Respaldo + restauración + simulacro de desastre reales (§3.5) |
 | 4. Hosting y dominio | ✅ | Reverse proxy probado con evidencia (§4.5) |
-| 5. Instalación | ✅ | Instalación→actualización→rollback probados en local (§5.2) y nube completada 2026-11-24 (§5.3) |
-| 5.10 Instalación automatizada (opcional, semana 10) | 🟡 | `infra/` creado y validado estáticamente (cloud-init schema + YAML en verde); falta la ejecución con `changed=0` sobre servidor limpio (§5.10) |
-| 6. Configuración | 🟡 | Inventario, health, rotación de logs y humo local+nube completos; migración con huellas a la base gestionada pendiente (§2.8) |
-| 7. Seguridad | 🟡 | Secretos fuera del repo + roles `vet_owner`/`vet_app` probados con 6 pruebas de privilegios (§7.3); SSH/UFW pendientes de servidor real |
-| 8. Pipeline y monitoreo | 🟡 | CI en verde + Quality Gate OK + tags pusheados; Uptime Kuma en compose; entrega continua y canal de alertas pendientes |
-| 9. Mantenimiento, soporte y capacitación | 🟡 | Auditoría manual (pip-audit/pnpm/trivy) + runbooks + guía/FAQ; Dependabot retirado; cronograma de capacitación pendiente |
+| 5. Instalación | ✅ | Instalación→actualización→rollback probados en local (§5.2), nube completada 2026-11-24 (§5.3) y **actualización real `1.0.0 → 1.1.1` con respaldo, imágenes de GHCR y humo (§8.4)** |
+| 5.10 Instalación automatizada (opcional, semana 10) | ✅ | **Ejecutada 5 veces en el laboratorio (2026-12-01):** instalación desde cero → fix de raíz (healthcheck del frontend) → humo 6/6 → **`changed=0`** final (§5.10) |
+| 6. Configuración | ✅ | Inventario, health, rotación de logs y humo local+nube completos; **migración con huellas idénticas y corte verificado (§2.8)**; solo falta apuntar a Aiven (cuenta del cliente) |
+| 7. Seguridad | ✅ | Secretos fuera del repo + roles `vet_owner`/`vet_app` (6 pruebas, §7.3) + **SSH/UFW verificados en servidor real del laboratorio: contraseña rechazada, 3306/5000/8081 cerrados** (§7.2) |
+| 8. Pipeline y monitoreo | 🟡 | CI + Quality Gate OK + **release real a GHCR (`v1.1.1` run #1 success)** + **alerta real de Kuma up→down→up** (§8.3/§8.5); solo falta el canal de mensajería del equipo y el hook de Render (cuentas del cliente) |
+| 9. Mantenimiento, soporte y capacitación | 🟡 | Auditoría manual (pip-audit/pnpm/trivy) + runbooks + guía/FAQ + **canal único de reporte (`reporte.yml`) y calendario de capacitación con fechas** (§9.2/§9.3); firmas y sesión con el cliente pendientes |
 
 Registro de cambios del plan:
 
@@ -1330,6 +1430,7 @@ Registro de cambios del plan:
 | **1.12** | **2026-11-27** | **Todos los correos (citas, facturas, reset, recordatorios) pasan por la API de Brevo mediante el adaptador `brevo_smtp`; registro con rol y aprobación admin; oculto "Portal Administrador" para no-admins; inventario admin muestra medicamentos con catálogo inicial. 99 tests en verde** |
 | **1.13** | **2026-11-27** | **Catálogo ampliado a 48 medicamentos; `seed_medicamentos` completa los que falten por nombre en cada arranque. Verificado en la nube: `GET /api/admin/medicamentos` devuelve 48. Quality Gate OK, 0 issues** |
 | **1.14** | **2026-12-01** | **Semana 10 (opcional): §5.10 Instalación automatizada + carpeta `infra/` (cloud-init validado con `cloud-init schema`, playbook Ansible de 17 tareas con prueba de humo y `--check`, group_vars + plantillas `.env`/`Caddyfile`, vault cifrado fuera de Git, OpenTofu con los 4 servicios). Corregido `deploy/compose.prod.yaml`: el servicio `caddy` no recibía `DOMINIO`, por lo que `{$DOMINIO}` del `deploy/Caddyfile` quedaba vacío. Resúmenes de las semanas 5–10 añadidos en `docs/`** |
+| **1.15** | **2026-12-01** | **Cierre de semanas 2–10: §2.8 migración ensayada de extremo a extremo con `HUELLAS IDÉNTICAS` (22 tablas, 157 filas) y API `200` contra el destino + §8.4 actualización real `1.0.0 → 1.1.1` (respaldo con SHA-256, imágenes bajadas de GHCR, `up --wait` healthy, humo por el proxy); §5.10 ejecutada 5 veces en el laboratorio (humo 6/6 y `changed=0` final; fix raíz: healthcheck del frontend) + playbook con endurecimiento SSH (§7.2); §7.2 evidencia real UFW `deny` + contraseña rechazada + 3306/5000/8081 cerrados; §8 release real a GHCR (`v1.1.1` run #1 success) y alerta real de Kuma up→down→up; §9.2 canal único de reporte (`.github/ISSUE_TEMPLATE/reporte.yml` enlazado en el README) y §9.3 calendario de capacitación con fechas; `docs/uat.md` con la evidencia del bloque A en CI** |
 
 ### 10.2 Pruebas de aceptación
 
