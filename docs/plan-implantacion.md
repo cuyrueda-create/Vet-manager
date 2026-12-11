@@ -1257,8 +1257,8 @@ Se siguió el procedimiento anterior paso a paso sobre el despliegue real (estru
 |---|---|
 | Dónde corre Uptime Kuma | Servicio `uptime-kuma` en `deploy/compose.prod.yaml`: imagen `louislam/uptime-kuma:1`, volumen `uptime_kuma_data`, UI **solo en loopback** (`127.0.0.1:${KUMA_PORT:-8081}`); para entrar: `ssh -L 8081:127.0.0.1:8081 <usuario>@<servidor>` |
 | Monitores creados (§8.5) | **Creados y activos el 2026-11-19** vía API Socket.IO de Uptime Kuma: ID 2 HTTP `http://backend:5000/health` cada 60 s (2 reintentos, espera 200) e ID 3 push «Respaldo diario (latido)». Latidos registrados en `kuma.db`: monitor 2 → `status=1, "200 - OK"`; monitor 3 → `status=1, "OK"` |
-| Cómo entrar al panel | `ssh -L 8081:127.0.0.1:8081 <usuario>@<servidor>` y abrir `http://127.0.0.1:8081`. Usuario admin del simulacro: `admin` / `VetManager-Kuma-2026!` (**cambiar en producción**) |
-| Latido del respaldo | `respaldar.sh` envía `KUMA_PUSH_URL` al terminar (éxito `status=up`, fallo `status=down` vía trap `ERR`). URL local: `http://127.0.0.1:8081/api/push/af504418340a7d6e87ea` (token de 20 chars: `af504418340a7d6e87ea`) |
+| Cómo entrar al panel | `ssh -L 8081:127.0.0.1:8081 <usuario>@<servidor>` y abrir `http://127.0.0.1:8081`. La credencial del administrador del simulacro se omite; crear una credencial nueva y privada para cada entorno. |
+| Latido del respaldo | `respaldar.sh` envía `KUMA_PUSH_URL` al terminar (éxito `status=up`, fallo `status=down` vía trap `ERR`). Configurar la URL privada en el entorno; no guardar el token del monitor en el repositorio. |
 | Canal de alertas y quién lo lee | **Alerta de monitor demostrada en real (2026-12-01, ver abajo)**; el canal de mensajería del equipo sigue pendiente (lo crea el cliente: no es configurable hasta existir el canal) |
 | Horario de atención de alertas | Propuesta: horas hábiles; P1 las 24 h |
 
@@ -1308,7 +1308,7 @@ Ventana de mantenimiento propuesta: **domingos 02:00–04:00 (hora local), aviso
 | Parche de dependencias (Python/npm) | 14 días | `pip-audit` / `pnpm audit` manuales → rama `develop` → CI en verde → PR a `main` → versión de parche (sin Dependabot; ver nota arriba) |
 | Actualización de imágenes base | Ventana mensual | Humo en verde antes y después |
 
-**Creado (2026-11-19):** [`.github/dependabot.yml`](../.github/dependabot.yml) con los ecosistemas `pip` (`/backend`), `npm` (`/frontend`), `docker` (`/backend`) y `github-actions` (`/`), revisión semanal los lunes, hasta 5 PR abiertos por ecosistema, etiquetas `dependabot` + `python`/`frontend`/`docker`/`ci` y prefijos `chore(deps)`/`chore(docker)`/`chore(actions)`. YAML validado (`yaml.safe_load` → OK). **Primera auditoría ejecutada 2026-11-19** (tabla siguiente).
+**Creado (2026-11-19) y retirado el mismo día (`.github/dependabot.yml`, ya no existe — ver §9.1):** con los ecosistemas `pip` (`/backend`), `npm` (`/frontend`), `docker` (`/backend`) y `github-actions` (`/`), revisión semanal los lunes, hasta 5 PR abiertos por ecosistema, etiquetas `dependabot` + `python`/`frontend`/`docker`/`ci` y prefijos `chore(deps)`/`chore(docker)`/`chore(actions)`. YAML validado (`yaml.safe_load` → OK). **Primera auditoría ejecutada 2026-11-19** (tabla siguiente).
 
 #### Auditoría (primera ejecución: 2026-11-19)
 
@@ -1394,7 +1394,7 @@ Dónde se enlazan: sección **"Ayudas en línea"** del [README](../README.md) (h
 
 ## 10. Aceptación y entrega — Semana 9 (CE-1 a CE-5)
 
-**Fecha:** 2026-11-19 · **Estado:** materiales de aceptación preparados (guía de UAT, acta en borrador, registro de simulacro); ejecución de la UAT, simulacro cruzado y firma del acta pendientes de cliente y otro equipo.
+**Fecha de actualización:** 2026-12-11 · **Estado:** materiales de aceptación preparados; el responsable del proyecto aprobó los 16 casos manuales de UAT en la ronda interna. El simulacro cruzado y el acta de entrega son actividades separadas y aún deben completarse.
 
 ### 10.1 Consolidación
 
@@ -1436,12 +1436,12 @@ Registro de cambios del plan:
 
 | Campo | Valor |
 |---|---|
-| Casos ejecutados / total | **51 automatizados en verde** (F-01…F-05 + seguridad + unitarias) / manuales de negocio C-01…P-07 y S-01…S-03 en la guía de UAT, pendientes con el cliente |
+| Casos ejecutados / total | **51 automatizados en verde** (F-01…F-05 + seguridad + unitarias) y **16/16 manuales aprobados según reporte de Luis Felipe Rueda Cuy (2026-12-11)**; sin capturas individuales adjuntas |
 | Criterios de salida acordados | Smoke test 6/6, restauración conciliada, sin secretos en el repo, CI en verde + Quality Gate OK |
-| Defectos (bloqueantes / mayores / menores / cosméticos) | 0 / 0 / 0 / 0 — pendiente de ejecutar la UAT con el cliente |
-| Decisión | **Pendiente** del cliente |
+| Defectos (bloqueantes / mayores / menores / cosméticos) | **0 / 0 / 0 / 0 observados** según las pruebas automatizadas y manuales reportadas; no se adjuntaron defectos para reproducir |
+| Decisión | Pruebas reportadas como satisfactorias; **aceptación formal del cliente no registrada** |
 
-Detalle de casos: automatizados en `backend/tests/` (51, incluidos F-01/F-02 de login); manuales y de seguridad en [`docs/uat.md`](uat.md) (guía creada 2026-11-19, con plantilla de defectos y decisión final firmable).
+Detalle de casos: automatizados en `backend/tests/` (51, incluidos F-01/F-02 de login); los 16 casos manuales de negocio y seguridad en [`docs/uat.md`](uat.md) fueron reportados aprobados por el responsable del proyecto el 2026-12-11. La guía conserva campos para firma del cliente, no registrada.
 
 ### 10.3 Simulacro cruzado
 
